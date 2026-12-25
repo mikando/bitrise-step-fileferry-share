@@ -1,0 +1,43 @@
+format_version: "11"
+default_step_lib_source: https://github.com/bitrise-io/bitrise-steplib.git
+workflows:
+  audit-this-step:
+    steps:
+      - script@1:
+          inputs:
+            - content: |-
+                #!/usr/bin/env bash
+                set -eu
+                stepman audit --step-yml ./step.yml
+  test:
+    steps:
+      - script@1:
+          inputs:
+            - content: |-
+                #!/usr/bin/env bash
+                set -eu
+                node --test tests/*.test.mjs
+  share-qa-bundle:
+    steps:
+      - script@1:
+          title: Package a sample Android test report
+          inputs:
+            - content: |-
+                #!/usr/bin/env bash
+                set -eu
+                out=$(mktemp -d)
+                printf '%s\n' '<testsuite name="Android smoke tests" tests="1" failures="0"><testcase name="launch"/></testsuite>' > "$out/results.xml"
+                tar -czf "$out/android-qa.tar.gz" -C "$out" results.xml
+                envman add --key BITRISE_DEPLOY_DIR --value "$out"
+      - path::./:
+          inputs:
+            - file_path: "$BITRISE_DEPLOY_DIR/android-qa.tar.gz"
+            - keep_for_days: "1"
+      - script@1:
+          title: Check the link without logging it
+          inputs:
+            - content: |-
+                #!/usr/bin/env bash
+                set -eu
+                [[ "$FILEFERRY_DOWNLOAD_URL" =~ ^https://[a-z0-9-]+\.ephemeral-files\.appcache\.net/v1/files/download\?id=[A-Za-z0-9_.-]+$ ]]
+                echo "The next Step received a FileFerry URL."
